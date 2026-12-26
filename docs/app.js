@@ -234,13 +234,14 @@ function ver(id, centrar) {
    <p style="margin:4px 0">${esc(h.direccion || 'Dirección sin registrar')}${h.ciudad ? ', ' + esc(h.ciudad) : ''}${h.direccion && !h.direccionVerificada ? '<br><span class="mut small">Dirección aproximada, sin confirmar en el sitio</span>' : ''}</p>
    <div class="chips"><span class="chip ${{ funcional: 'ok', nofuncional: 'bad' }[h.estado] || ''}">${ESTADO[h.estado]}</span><span class="chip">${ACCESO[h.acceso]}</span></div>
    <div class="row"><a class="btn primary" id="llegar" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${h.lat},${h.lng}">Cómo llegar</a>${esAdmin ? '<button class="btn" id="editar">Editar</button>' : ''}</div>
-   <div class="time">${t ? `<div class="big">${fmtMin(t)}</div><div>para llenar un tanque de ${db.tanqueGal.toLocaleString('es-CO')} galones</div><div class="mut small">Caudal ${h.metodo === 'medido' ? 'medido' : 'calculado'}: ${(h.lpm / 60).toFixed(1).replace('.', ',')} L/s (${Math.round(h.lpm / Core.LPM_POR_GPM)} gpm)</div>${dur ? `<div style="margin-top:8px"><b>${fmtMin(dur)}</b> de suministro con su reserva de ${Math.round(h.reservaGal).toLocaleString('es-CO')} galones</div>` : ''}${h.estado === 'nofuncional' ? '<div class="note warn">Registrado como no funcional: este tiempo no aplica hoy.</div>' : ''}` : '<b>Tiempo de abastecimiento sin dato</b><div class="mut small">Edite el hidrante y agregue el caudal o la presión.</div>'}</div>
+   <div class="time">${t ? `<div class="big">${fmtMin(t)}</div><div>para llenar un tanque de ${db.tanqueGal.toLocaleString('es-CO')} galones</div><div class="mut small">Caudal ${h.metodo === 'medido' ? 'medido' : 'calculado'}: ${(h.lpm / 60).toFixed(1).replace('.', ',')} L/s (${Math.round(h.lpm / Core.LPM_POR_GPM)} gpm)</div>${dur ? `<div style="margin-top:8px"><b>${fmtMin(dur)}</b> de suministro con su reserva de ${Math.round(h.reservaGal).toLocaleString('es-CO')} galones</div>` : ''}${h.estado === 'nofuncional' ? '<div class="note warn">Registrado como no funcional: este tiempo no aplica hoy.</div>' : ''}` : '<b>Tiempo de abastecimiento sin dato</b><div class="mut small">El administrador puede agregar el caudal o la presión.</div>'}${t ? '<button class="btn wide" id="otra" style="margin-top:10px">Calcular para otra unidad</button>' : ''}</div>
    <dl><div><dt>Coordenadas</dt><dd>${Core.fmtCoord(h.lat, h.lng)}<br>${esc(Core.fmtGMS(h.lat, h.lng))}${h.precision ? `<br><span class="mut small">Precisión del GPS al registrar: ${Math.round(h.precision)} m</span>` : ''}</dd></div>
    ${h.referencia ? `<div><dt>Punto de referencia</dt><dd>${esc(h.referencia)}</dd></div>` : ''}
    <div><dt>Última inspección</dt><dd>${fecha(h.inspeccion) || 'Sin registrar'}</dd></div>
    ${h.notas ? `<div><dt>Observaciones</dt><dd>${esc(h.notas)}</dd></div>` : ''}</dl>
    ${esAdmin ? '<button class="btn danger wide" id="borrar">Eliminar hidrante</button>' : ''}</div>`;
   $('#volver').onclick = atras;
+  if (t) $('#otra').onclick = () => verCalculo(h.id);
   if (esAdmin) $('#editar').onclick = async () => { if (await exigirAdmin()) formulario(h); };
   if (esAdmin) $('#borrar').onclick = () => {
     $('#dlgText').textContent = `¿Eliminar ${nombre(h)}? No se puede deshacer.`; $('#dlg').showModal();
@@ -298,7 +299,7 @@ function formulario(h) {
   };
   const refrescar = () => {
     const m = v('metodo'); $('#mMedido').style.display = m === 'medido' ? '' : 'none'; $('#mCalc').style.display = m === 'calculado' ? '' : 'none'; $('#mRes').style.display = m === 'sindato' ? 'none' : '';
-    const q = caudal(), r = Core.num(v('reserva'));
+    const q = caudal(), r = Core.cantidad(v('reserva'));
     nota('#tiempo', q ? `Llena ${db.tanqueGal.toLocaleString('es-CO')} galones en ${fmtMin(minutos(db.tanqueGal, q))} (${(q / 60).toFixed(1).replace('.', ',')} L/s).` + (r > 0 ? ` La reserva dura ${fmtMin(minutos(r, q))}.` : '') : '');
     const c = Core.leerCoord(v('coord')), o = c && vivos().filter(x => !h || x.id !== h.id).map(x => [distancia(c, x), x]).sort((a, b) => a[0] - b[0])[0];
     nota('#cercaAviso', o && o[0] < 15 ? `Ya hay un hidrante a ${fmtDist(o[0])}: ${nombre(o[1])}. Revise que no sea el mismo.` : '');
@@ -348,10 +349,10 @@ function formulario(h) {
     if (!c) return mal('Falta la ubicación: tome el GPS, escriba coordenadas válidas o ajuste el punto en el mapa.', 'coord');
     if (v('metodo') === 'medido' && !q) return mal('Escriba un caudal mayor que cero o elija «Sin dato».', 'caudal');
     if (v('metodo') === 'calculado' && !q) return mal('Escriba presión y diámetro mayores que cero o elija «Sin dato».', 'presion');
-    if (v('metodo') !== 'sindato' && v('reserva').trim() && !(Core.num(v('reserva')) > 0)) return mal('La reserva debe ser un número mayor que cero, sin puntos de miles.', 'reserva');
+    if (v('metodo') !== 'sindato' && v('reserva').trim() && !(Core.cantidad(v('reserva')) > 0)) return mal('La reserva debe ser un número mayor que cero.', 'reserva');
     const cod = v('codigo').trim();
     if (cod && vivos().some(x => x.codigo === cod && (!h || x.id !== h.id))) return mal(`El código ${cod} ya existe. Use otro.`, 'codigo');
-    const ahora = Date.now(), r = Core.limpiar({ id: h ? h.id : crypto.randomUUID(), codigo: cod, ...c, precision, direccion: v('direccion').trim(), direccionVerificada: f.elements.direccionVerificada.checked, ciudad: v('ciudad').trim(), referencia: v('referencia').trim(), estado: v('estado'), acceso: v('acceso'), metodo: v('metodo'), lpm: q, caudal: v('caudal'), unidad: v('unidad'), diametro: v('diametro'), presion: v('presion'), coef: v('coef'), bocas: v('bocas'), reservaGal: v('metodo') === 'sindato' ? null : Core.num(v('reserva')), inspeccion: v('inspeccion'), notas: v('notas').trim(), creado: h ? h.creado : ahora, actualizado: ahora });
+    const ahora = Date.now(), r = Core.limpiar({ id: h ? h.id : crypto.randomUUID(), codigo: cod, ...c, precision, direccion: v('direccion').trim(), direccionVerificada: f.elements.direccionVerificada.checked, ciudad: v('ciudad').trim(), referencia: v('referencia').trim(), estado: v('estado'), acceso: v('acceso'), metodo: v('metodo'), lpm: q, caudal: v('caudal'), unidad: v('unidad'), diametro: v('diametro'), presion: v('presion'), coef: v('coef'), bocas: v('bocas'), reservaGal: v('metodo') === 'sindato' ? null : Core.cantidad(v('reserva')), inspeccion: v('inspeccion'), notas: v('notas').trim(), creado: h ? h.creado : ahora, actualizado: ahora });
     $('#guardarBtn').disabled = true;
     try { await guardar({ hidrantes: h ? db.hidrantes.map(x => x.id === r.id ? r : x) : [...db.hidrantes, r] }); sucio = false; F.cerca = null; F.q = F.estado = F.acceso = ''; ver(r.id, true); toast('Hidrante guardado'); }
     catch { errGuardar(); if (activo()) $('#guardarBtn').disabled = false; }
@@ -364,6 +365,41 @@ function salirForm(sig) {
   $('#dlgText').textContent = '¿Salir sin guardar los cambios?'; $('#dlgYes').textContent = 'Salir'; $('#dlg').showModal();
   $('#dlg').onclose = () => { $('#dlgYes').textContent = 'Eliminar'; $('#dlg').onclose = null; };
   $('#dlgYes').onclick = () => { $('#dlg').close(); sucio = false; sig(); };
+}
+
+/* ---------- Calculadora: capacidad de la unidad ÷ caudal promedio ---------- */
+const K = { cap: '', capU: 'gal', q: '', qU: 'lps', de: '' };
+const enUnidad = (lpm, u) => String(+(lpm / Core.UNIDADES[u]).toFixed(2)).replace('.', ',');
+function verCalculo(id) {
+  if (id) K.de = id;
+  mostrar('calc');
+  const l = vivos().filter(h => h.lpm && h.estado !== 'nofuncional').sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
+  if (K.de && K.de !== 'prom' && !l.some(h => h.id === K.de)) { const h = vivos().find(x => x.id === K.de && x.lpm); if (h) l.unshift(h); else K.de = ''; }
+  const activos = l.filter(h => h.estado === 'funcional'), prom = activos.length ? activos.reduce((s, h) => s + h.lpm, 0) / activos.length : null;
+  if (K.de === 'prom' && !prom) K.de = '';
+  if (!K.cap) K.cap = String(db.tanqueGal).replace('.', ',');
+  panel.innerHTML = `<form class="pad" autocomplete="off" novalidate><h1>Calcular abastecimiento</h1><p class="mut" style="margin:4px 0 0">Tiempo para llenar una unidad según su capacidad y el caudal promedio.</p>
+   <div class="row"><label class="f">Capacidad de la unidad<input type="text" inputmode="decimal" name="cap" value="${esc(K.cap)}"></label><label class="f">Medida${select('capU', [['gal', 'Galones'], ['l', 'Litros'], ['m3', 'm³']], K.capU)}</label></div>
+   ${l.length ? `<label class="f">Tomar el caudal de${select('de', [['', 'Lo escribo yo'], ...(prom ? [['prom', `Promedio de los funcionales (${activos.length})`]] : []), ...l.map(h => [esc(h.id), esc(nombre(h) + (h.direccion ? ', ' + h.direccion : '') + (h.estado === 'nofuncional' ? ' (no funcional)' : ''))])], K.de)}</label>` : ''}
+   <div class="row"><label class="f">Caudal promedio<input type="text" inputmode="decimal" name="q" value="${esc(K.q)}"></label><label class="f">Medida${select('qU', [['lps', 'L/s'], ['gpm', 'gpm'], ['lpm', 'L/min']], K.qU)}</label></div>
+   <div class="time" id="kres" aria-live="polite"></div>
+   <p class="mut small">Es un tiempo estimado con caudal constante. No incluye conectar mangueras ni la variación de presión de la red.</p></form>`;
+  const f = $('form', panel), e = f.elements;
+  const origen = () => K.de === 'prom' ? prom : K.de ? l.find(h => h.id === K.de).lpm : null;
+  const llenar = () => { const o = origen(); if (o) K.q = e.q.value = enUnidad(o, K.qU); };
+  const calcular = () => {
+    const gal = Core.cantidad(K.cap) * Core.VOLUMENES[K.capU], lpm = origen() || Core.num(K.q) * Core.UNIDADES[K.qU], t = minutos(gal, lpm);
+    $('#kres').innerHTML = t ? `<div class="big">${fmtMin(t)}</div><div>para llenar ${Math.round(gal).toLocaleString('es-CO')} galones (${Math.round(gal * Core.LPM_POR_GPM).toLocaleString('es-CO')} litros)</div><div class="mut small">Con ${enUnidad(lpm, 'lps')} L/s, que son ${Math.round(lpm / Core.LPM_POR_GPM).toLocaleString('es-CO')} gpm</div>` : '<b>Escriba la capacidad y el caudal</b><div class="mut small">Los dos deben ser mayores que cero.</div>';
+  };
+  f.onsubmit = x => x.preventDefault();
+  f.oninput = x => {
+    const n = x.target.name;
+    if (n === 'q' && e.de) K.de = e.de.value = '';
+    K[n] = x.target.value;
+    if (n === 'de' || n === 'qU') llenar();
+    calcular();
+  };
+  llenar(); calcular();
 }
 
 /* ---------- Datos ---------- */
@@ -384,7 +420,7 @@ function verDatos() {
   $('#admSalir').onclick = () => salirAdmin('Sesión de administrador cerrada');
   $('#admCambiar').onclick = async () => { if (await pedirClave(true, 'Cambiar contraseña', 'La nueva contraseña reemplaza la actual en este equipo.')) toast('Contraseña cambiada'); };
   $('#imp').onclick = () => $('#file').click();
-  $('#tqok').onclick = async () => { const g = Core.num($('#tq').value); if (!(g >= 1 && g <= 1e6)) return toast('Escriba los galones sin puntos de miles, por ejemplo 1000.', true); try { await guardar({ tanqueGal: g }); toast('Tanque actualizado'); } catch { errGuardar(); } };
+  $('#tqok').onclick = async () => { const g = Core.cantidad($('#tq').value); if (!(g >= 1 && g <= 1e6)) return toast('Escriba una cantidad de galones válida, por ejemplo 1000.', true); try { await guardar({ tanqueGal: g }); toast('Tanque actualizado'); } catch { errGuardar(); } };
 }
 async function bajar(n, tipo, t) {
   if (!PC && navigator.canShare) {
@@ -407,7 +443,7 @@ $('#file').onchange = async e => {
 };
 
 /* ---------- Navegación ---------- */
-const IR = { map: () => { F.cerca = null; irMapa(); }, list: () => { F.cerca = null; verLista(); }, new: async () => { if (!await exigirAdmin()) return; if (vista !== 'form') pila = vista === 'map' ? 'map' : 'list'; formulario(); }, near: cercano, data: verDatos };
+const IR = { map: () => { F.cerca = null; irMapa(); }, list: () => { F.cerca = null; verLista(); }, new: async () => { if (!await exigirAdmin()) return; if (vista !== 'form') pila = vista === 'map' ? 'map' : 'list'; formulario(); }, near: cercano, calc: () => verCalculo(), data: verDatos };
 $('#nav').onclick = e => { const b = e.target.closest('button'); if (b && listo) salirForm(IR[b.dataset.go]); };
 function atras() { volver(); }
 if (PC) { const ping = () => fetch('/api/ping').catch(() => {}); setInterval(ping, 20000); ping(); }

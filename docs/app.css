@@ -80,6 +80,7 @@ dialog{border:0;border-radius:12px;padding:20px;max-width:360px;width:calc(100vw
 .pin{background:none;border:0}.pin svg,.ic svg{display:block;overflow:visible}
 .cl{background:var(--pri);color:#fff;border:3px solid #fff;border-radius:50%;display:grid;place-items:center;font-weight:700;box-shadow:0 1px 5px #0006}
 .leaflet-container{font:inherit}
+@media(max-width:374px){#nav button{font-size:11px}}
 @media(max-width:760px){
  body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"map" "nav"}
  #nav{height:calc(var(--navh) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}

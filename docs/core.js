@@ -9,6 +9,9 @@ const Core = (() => {
     const n = Number(v.trim().replace(',', '.'));
     return Number.isFinite(n) ? n : null;
   };
+  // Cantidades grandes: «1.000» y «12.500» son miles, como se escribe en Colombia.
+  const cantidad = v => num(typeof v === 'string' && /^\s*[1-9]\d{0,2}(\.\d{3})+(,\d+)?\s*$/.test(v) ? v.replace(/\./g, '') : v);
+  const VOLUMENES = { gal: 1, l: 1 / LPM_POR_GPM, m3: 1000 / LPM_POR_GPM };
   // Caudal por boca con presión pitot (NFPA 291): Q = 29,84 · c · d² · √P  (gpm, pulgadas, psi)
   const caudalPitot = (d, p, c, bocas) => 29.84 * c * d * d * Math.sqrt(p) * (bocas || 1) * LPM_POR_GPM;
   const minutos = (galones, lpm) => (lpm > 0 && galones > 0 ? galones * LPM_POR_GPM / lpm : null);
@@ -106,6 +109,6 @@ const Core = (() => {
   const crearClave = async clave => { const sal = hex(crypto.getRandomValues(new Uint8Array(16))), iter = 300000; return { sal, iter, huella: await derivar(clave, sal, iter) }; };
   const probarClave = async (clave, a) => await derivar(clave, a.sal, a.iter) === a.huella;
   const leerAdmin = a => a && typeof a.sal === 'string' && a.iter >= 1000 && a.iter <= 1e7 && /^[0-9a-f]{64}$/.test(a.huella) ? { sal: a.sal, iter: a.iter, huella: a.huella } : null;
-  return { crearClave, probarClave, leerAdmin, LPM_POR_GPM, UNIDADES, num, caudalPitot, minutos, fmtMin, distancia, fmtDist, fmtCoord, fmtGMS, leerCoord, limpiar, fusionar, csv, ESTADO, ACCESO };
+  return { crearClave, probarClave, leerAdmin, LPM_POR_GPM, UNIDADES, VOLUMENES, cantidad, num, caudalPitot, minutos, fmtMin, distancia, fmtDist, fmtCoord, fmtGMS, leerCoord, limpiar, fusionar, csv, ESTADO, ACCESO };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

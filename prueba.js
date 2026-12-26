@@ -32,13 +32,19 @@ async function registrar(p,o){await go(p,'new');if(await p.isVisible('#adm'))awa
  await go(p,'data');await p.evaluate(()=>{delete Navigator.prototype.canShare});const[d]=await Promise.all([p.waitForEvent('download'),p.click('#exp')]);await d.saveAs('/tmp/copia-nueva.json');a(!/huella|admin/.test(fs.readFileSync('/tmp/copia-nueva.json','utf8')),'la copia no lleva la clave');a.equal(JSON.parse(fs.readFileSync('/tmp/copia-nueva.json')).hidrantes.length,2);
  a.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
  await p.evaluate(()=>navigator.serviceWorker.ready);await p.reload();await p.waitForTimeout(500);await c.setOffline(true);await p.reload();await p.waitForTimeout(500);await go(p,'list');a.equal(await p.locator('.item').count(),2,'sin conexión');
+
+ // calculadora en modo de consulta y sin conexión
+ await go(p,'calc');await p.fill('[name=cap]','3.000');await p.selectOption('[name=capU]','l');await p.selectOption('[name=de]','');await p.fill('[name=q]','10');await p.selectOption('[name=qU]','lps');a.equal(await p.textContent('#kres .big'),'5 min');
+ await p.fill('[name=cap]','1.000');await p.selectOption('[name=capU]','gal');await p.selectOption('[name=de]','prom');a.equal(await p.textContent('#kres .big'),'1 min 20 s');await p.selectOption('[name=qU]','gpm');a.equal(await p.textContent('#kres .big'),'1 min 20 s');await p.screenshot({path:out+'/i9-calc.png'});
+ await p.fill('[name=q]','500');a.equal(await p.inputValue('[name=de]'),'');a.equal(await p.textContent('#kres .big'),'2 min');await p.fill('[name=q]','0');a.match(await p.textContent('#kres'),/mayores que cero/);
+ a.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);await p.setViewportSize({width:320,height:568});a(await p.evaluate(()=>[...document.querySelectorAll('#nav button')].every(b=>b.scrollWidth<=b.clientWidth)),'menú en pantalla pequeña');await p.screenshot({path:out+'/i10-320.png'});
  console.log('iphone ok',p.errs);await c.close()}
  if(cual!=='iphone'){
  ({c,p}=await ctx(b,{viewport:{width:1280,height:800}},'http://127.0.0.1:47321/'));
  await go(p,'data');await p.click('#admEntrar');await crear(p);await p.setInputFiles('#file',__dirname+'/ejemplo-prueba.json');await p.waitForSelector('#toast.show');a.match(await p.textContent('#toast'),/2 nuevos/);
  await registrar(p,{estado:'funcional',acceso:'privado',caudal:'10',reserva:'5000'});a.match(await p.textContent('#cercaAviso'),/Ya hay un hidrante/);
  await p.fill('[name=codigo]','H-001');await p.click('#guardarBtn');a.match(await p.textContent('#err'),/ya existe/);await p.fill('[name=codigo]','H-003');await p.fill('[name=coord]','2,4400; -76,6100');
- await p.fill('[name=notas]','<img src=x onerror=alert(1)>');await p.click('#guardarBtn');await p.waitForSelector('#llegar');await p.waitForTimeout(400);await p.screenshot({path:out+'/p1-detalle.png'});a.match(await p.textContent('.time'),/6 min 19 s.*31 min 33 s/s);
+ await p.fill('[name=notas]','<img src=x onerror=alert(1)>');await p.click('#guardarBtn');await p.waitForSelector('#llegar');await p.waitForTimeout(400);await p.screenshot({path:out+'/p1-detalle.png'});a.match(await p.textContent('.time'),/6 min 19 s.*31 min 33 s/s);await p.click('#otra');a.equal(await p.textContent('#kres .big'),'6 min 19 s');await p.fill('[name=cap]','3.000');a.equal(await p.textContent('#kres .big'),'18 min 56 s');await p.screenshot({path:out+'/p3-calc.png'});
  await go(p,'list');await p.waitForTimeout(400);await p.screenshot({path:out+'/p2-lista.png'});await p.reload();await p.waitForTimeout(500);a.equal(await p.locator('.item').count(),3,'persistencia archivo');await go(p,'data');await p.click('#admEntrar');await p.fill('#clave',CL);await p.click('#admSi');await p.waitForSelector('#imp');await go(p,'list');
  await p.fill('#q','zzz');a.equal(await p.locator('.item').count(),0);await p.fill('#q','');
  await go(p,'data');const[x]=await Promise.all([p.waitForEvent('download'),p.click('#csv')]);await x.saveAs('/tmp/t.csv');console.log(fs.readFileSync('/tmp/t.csv','utf8'));
