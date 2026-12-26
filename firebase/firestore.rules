@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function esAdmin() {
+      return request.auth != null && exists(/databases/$(db)/documents/admins/$(request.auth.uid));
+    }
+    function valido(id) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['id', 'codigo', 'lat', 'lng', 'precision', 'direccion', 'direccionVerificada', 'ciudad', 'referencia', 'estado', 'acceso', 'metodo', 'lpm', 'caudal', 'unidad', 'diametro', 'presion', 'coef', 'bocas', 'reservaGal', 'inspeccion', 'notas', 'creado', 'actualizado', 'borrado'])
+        && d.id == id && d.lat is number && d.lat >= -90 && d.lat <= 90 && d.lng is number && d.lng >= -180 && d.lng <= 180
+        && d.estado in ['funcional', 'nofuncional', 'sinverificar'] && d.acceso in ['publico', 'privado', 'sinverificar']
+        && d.actualizado is number && d.borrado is bool;
+    }
+    // Todos consultan; solo el administrador cambia. Borrar es marcar, nunca destruir.
+    match /hidrantes/{id} {
+      allow read: if true;
+      allow create, update: if esAdmin() && valido(id);
+    }
+    match /config/general {
+      allow read: if true;
+      allow create, update: if esAdmin() && request.resource.data.keys().hasOnly(['tanqueGal']) && request.resource.data.tanqueGal is number && request.resource.data.tanqueGal > 0 && request.resource.data.tanqueGal <= 1000000;
+    }
+    // La lista de administradores solo se cambia desde la consola de Firebase.
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

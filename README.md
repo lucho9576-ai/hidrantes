@@ -8,9 +8,9 @@ Registro y consulta de hidrantes: ubicación GPS y dirección, tiempo de abastec
 
 Al publicar una mejora, cambie `VERSION` en `docs/sw.js`.
 
-Sin la contraseña de administrador el programa queda en modo de consulta. La contraseña es propia de cada equipo y protege el uso del programa, no el archivo de datos.
+Los registros están en una base compartida de Firebase (`docs/config.js`). Cualquiera consulta; solo las cuentas que figuran en la colección `admins` (documento con el UID de la cuenta) pueden cambiar algo. Lo impone el servidor con `firebase/firestore.rules`: si cambia ese archivo, publíquelo también en la consola de Firebase.
 
-Los hidrantes registrados quedan en cada equipo; no se suben a este repositorio. Para pasarlos de un equipo a otro use la pestaña Datos.
+Con `NUBE = null` en `docs/config.js`, cada equipo guarda sus propios registros y usa una contraseña local.
 
 `ejemplo-prueba.json` contiene registros ficticios para las pruebas automáticas.
 

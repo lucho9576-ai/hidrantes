@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://nominatim.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://nominatim.openstreetmap.org https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>Hidrantes</title>
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -35,14 +35,17 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dlg"><p id="dlgText"></p><div class="row"><button class="btn" id="dlgNo">Cancelar</button><button class="btn danger" id="dlgYes">Eliminar</button></div></dialog>
 <dialog id="adm"><form id="admForm"><h2 id="admTitulo"></h2><p id="admTexto" class="mut"></p>
-<input type="text" name="usuario" autocomplete="username" value="administrador" hidden>
+<label class="f" id="correoCaja">Correo<input type="email" id="correo" autocomplete="username" maxlength="200"></label>
 <label class="f">Contraseña<input type="password" id="clave" maxlength="100"></label>
 <label class="f" id="clave2Caja">Repita la contraseña<input type="password" id="clave2" maxlength="100" autocomplete="new-password"></label>
+<button type="button" class="back" id="olvido">Olvidé mi contraseña</button>
 <div class="note err" id="admErr" role="alert"></div>
 <div class="row" style="margin-top:16px"><button type="button" class="btn" id="admNo">Cancelar</button><button class="btn primary" id="admSi">Entrar</button></div></form></dialog>
 <input type="file" id="file" accept=".json,application/json" hidden>
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/leaflet.markercluster.js"></script>
+<script src="config.js"></script>
+<script src="vendor/firebase.js"></script>
 <script src="core.js"></script>
 <script src="app.js"></script>
 </body>

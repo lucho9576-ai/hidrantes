@@ -1,9 +1,11 @@
 const pw=process.env.PW||'playwright';const {chromium,devices}=require(pw),a=require('assert'),fs=require('fs');
 const tile=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mO8+Z/hPwAHfQL9x0oZWQAAAABJRU5ErkJggg==','base64');
 const out=process.env.OUT||'/tmp/shots';fs.mkdirSync(out,{recursive:true});
-async function ctx(b,o,url){const c=await b.newContext({locale:'es-CO',timezoneId:'America/Bogota',permissions:['geolocation'],geolocation:{latitude:2.44251,longitude:-76.60614,accuracy:4},acceptDownloads:true,...o});
+async function ctx(b,o,url){const c=await b.newContext({serviceWorkers:url.includes('8088')?'allow':'block',locale:'es-CO',timezoneId:'America/Bogota',permissions:['geolocation'],geolocation:{latitude:2.44251,longitude:-76.60614,accuracy:4},acceptDownloads:true,...o});
  await c.route('https://tile.openstreetmap.org/**',r=>r.fulfill({contentType:'image/png',body:tile}));
  await c.route('https://nominatim.openstreetmap.org/**',r=>r.fulfill({json:r.request().url().includes('/search')?[{lat:'2.45',lon:'-76.6',display_name:'Lugar'}]:{address:{road:'Calle 4',suburb:'Centro',city:'Perímetro Urbano Popayán'}}}));
+ // estas pruebas cubren el modo sin base compartida
+ await c.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:'const NUBE = null;'}));
  const p=await c.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));p.on('console',m=>m.type()==='error'&&p.errs.push(m.text()));await p.goto(url);await p.waitForTimeout(500);return{c,p}}
 const go=(p,n)=>p.click(`#nav [data-go=${n}]`);
 const CL='clave-de-prueba';async function crear(p){await p.fill('#clave',CL);await p.fill('#clave2',CL);await p.click('#admSi');await p.waitForSelector('#adm',{state:'hidden'})}

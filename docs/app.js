@@ -39,19 +39,20 @@ let cola = Promise.resolve();
 const guardar = sig => cola = cola.catch(() => {}).then(async () => {
   if (!listo) throw new Error('sin datos');
   if (!esAdmin) throw new Error('solo administrador');
+  if (NUBE) return nube.guardar(sig);
   const n = { version: 1, ...db, ...sig };
   await store.save(n); db = n; pintar();
   if (!PC && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 });
-const errGuardar = () => toast(!PC ? 'No se pudo guardar. Revise el espacio libre del celular e intente de nuevo.' : 'No se pudo guardar. Cierre esta ventana, abra de nuevo el programa e intente otra vez.', true);
+const errGuardar = () => toast(NUBE ? 'La base compartida no aceptó el cambio. Revise la conexión y que su cuenta sea de administrador.' : !PC ? 'No se pudo guardar. Revise el espacio libre del celular e intente de nuevo.' : 'No se pudo guardar. Cierre esta ventana, abra de nuevo el programa e intente otra vez.', true);
 
 /* ---------- Administrador: sin su contraseña el programa queda en modo de consulta ---------- */
 let admFin = null, fallos = 0, usado = Date.now();
 function pedirClave(crear, titulo, texto) {
   $('#admTitulo').textContent = titulo; $('#admTexto').textContent = texto; $('#admErr').textContent = '';
   $('#clave').value = $('#clave2').value = ''; $('#clave').autocomplete = crear ? 'new-password' : 'current-password';
-  $('#clave2Caja').style.display = crear ? '' : 'none'; $('#admSi').textContent = crear ? 'Guardar contraseña' : 'Entrar';
-  $('#adm').showModal(); $('#clave').focus();
+  $('#clave2Caja').style.display = crear ? '' : 'none'; $('#correoCaja').style.display = $('#olvido').style.display = NUBE ? '' : 'none'; $('#admSi').textContent = crear ? 'Guardar contraseña' : 'Entrar';
+  $('#adm').showModal(); (NUBE && !$('#correo').value ? $('#correo') : $('#clave')).focus();
   return new Promise(ok => { admFin = ok; $('#admForm').onsubmit = e => { e.preventDefault(); validarClave(crear); }; });
 }
 async function validarClave(crear) {
@@ -59,8 +60,16 @@ async function validarClave(crear) {
   if (b.disabled) return;
   if (crear && c.length < 6) return mal('Use al menos 6 caracteres.');
   if (crear && c !== $('#clave2').value) return mal('Las dos contraseñas no coinciden.');
+  if (NUBE && (!$('#correo').value.trim() || !c)) return mal('Escriba el correo y la contraseña.');
   b.disabled = true; mal('');
   try {
+    if (NUBE) {
+      try { if (!await nube.entrar($('#correo').value.trim(), c)) return mal('Esta cuenta no es de administrador.'); }
+      catch (e) {
+        $('#clave').value = '';
+        return mal(e.code === 'auth/network-request-failed' || e.code === 'unavailable' ? 'Sin conexión. Para entrar se necesita internet.' : e.code === 'auth/too-many-requests' ? 'Demasiados intentos. Espere unos minutos.' : 'Correo o contraseña incorrectos.');
+      }
+    } else
     if (crear) {
       const previo = esAdmin, admin = await Core.crearClave(c);
       esAdmin = true;
@@ -74,20 +83,81 @@ async function validarClave(crear) {
 }
 function cerrarAdm(v) { const f = admFin; admFin = null; $('#clave').value = $('#clave2').value = ''; if ($('#adm').open) $('#adm').close(); if (f) f(v); }
 $('#admNo').onclick = () => cerrarAdm(false);
+$('#olvido').onclick = async () => {
+  const c = $('#correo').value.trim(); if (!c) { $('#admErr').textContent = 'Escriba primero su correo.'; return; }
+  try { await FB.sendPasswordResetEmail(nube.auth, c); } catch (e) { if (e.code === 'auth/network-request-failed') { $('#admErr').textContent = 'Sin conexión.'; return; } }
+  $('#admErr').textContent = 'Si ese correo es de administrador, recibirá un mensaje para cambiar la contraseña.';
+};
 $('#adm').onclose = () => cerrarAdm(false);
 // Devuelve true si quien usa el programa es el administrador; si no lo es, pide la contraseña.
 async function exigirAdmin() {
   if (!listo) return false;
   if (esAdmin) return true;
   if ($('#adm').open) return false;
-  return db.admin ? pedirClave(false, 'Solo el administrador', 'Escriba la contraseña para hacer cambios.')
+  return db.admin || NUBE ? pedirClave(false, 'Solo el administrador', 'Escriba la contraseña para hacer cambios.')
     : pedirClave(true, 'Cree la contraseña de administrador', 'Con ella se registran, editan y eliminan hidrantes y se cambia la configuración en este equipo. Anótela: no se puede recuperar.');
 }
-function salirAdmin(m) { esAdmin = false; if (vista === 'data') verDatos(); else if (vista === 'detail') ver(sel); toast(m); }
+function salirAdmin(m) { esAdmin = false; if (NUBE) FB.signOut(nube.auth).catch(() => {}); if (vista === 'data') verDatos(); else if (vista === 'detail') ver(sel); toast(m); }
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (Date.now() - usado > 18e5) revisarSesion(); usado = Date.now(); }, true);
 // Tras 30 minutos sin uso se cierra la sesión, salvo que haya un formulario abierto.
-function revisarSesion() { if (esAdmin && vista !== 'form' && !$('#dlg').open && Date.now() - usado > 18e5) salirAdmin('Sesión de administrador cerrada por inactividad'); }
+function revisarSesion() { if (!NUBE && esAdmin && vista !== 'form' && !$('#dlg').open && Date.now() - usado > 18e5) salirAdmin('Sesión de administrador cerrada por inactividad'); }
 setInterval(revisarSesion, 30000);
+
+/* ---------- Base compartida (Firebase): todos consultan, solo el administrador escribe ---------- */
+const nube = {
+  local: [], pendientes: 0, conectada: false,
+  iniciar() {
+    const app = FB.initializeApp(NUBE);
+    this.auth = FB.initializeAuth(app, { persistence: FB.indexedDBLocalPersistence });
+    this.fs = FB.initializeFirestore(app, { localCache: FB.persistentLocalCache({ tabManager: FB.persistentMultipleTabManager() }) });
+    if (NUBE.emulador) { FB.connectAuthEmulator(this.auth, 'http://127.0.0.1:9099', { disableWarnings: true }); FB.connectFirestoreEmulator(this.fs, '127.0.0.1', 8085); }
+    let primera = true;
+    FB.onSnapshot(FB.collection(this.fs, 'hidrantes'), { includeMetadataChanges: true }, s => {
+      db.hidrantes = s.docs.map(d => Core.limpiar(d.data())).filter(Boolean);
+      this.conectada = !s.metadata.fromCache; this.pendientes = s.docs.filter(d => d.metadata.hasPendingWrites).length;
+      listo = true; refrescarVista(primera && db.hidrantes.length > 0); if (db.hidrantes.length) primera = false;
+    }, () => { listo = true; toast('No se pudo leer la base compartida. Revise la conexión y abra de nuevo el programa.', true); refrescarVista(false); });
+    FB.onSnapshot(FB.doc(this.fs, 'config', 'general'), s => { const g = s.exists() && s.data().tanqueGal; if (g > 0) { db.tanqueGal = g; refrescarVista(false); } }, () => {});
+    FB.onAuthStateChanged(this.auth, async u => {
+      if (!u) { if (esAdmin) { esAdmin = false; refrescarVista(false); } return; }
+      try { if (await this.esAdmin(u)) { esAdmin = true; refrescarVista(false); } } catch { /* sin conexión y sin copia local: sigue en consulta */ }
+    });
+  },
+  esAdmin(u) { return FB.getDoc(FB.doc(this.fs, 'admins', u.uid)).then(d => d.exists()); },
+  async entrar(correo, clave) {
+    const c = await FB.signInWithEmailAndPassword(this.auth, correo, clave);
+    if (await this.esAdmin(c.user)) return true;
+    await FB.signOut(this.auth); return false;
+  },
+  // Escribe solo lo que cambió. Sin conexión queda en cola en este equipo y se envía después.
+  async guardar({ hidrantes, tanqueGal }) {
+    const antes = new Map(db.hidrantes.map(h => [h.id, h])), cambios = (hidrantes || []).filter(h => antes.get(h.id) !== h), envios = [];
+    for (let i = 0; i < cambios.length; i += 400) {
+      const b = FB.writeBatch(this.fs);
+      for (const h of cambios.slice(i, i + 400)) b.set(FB.doc(this.fs, 'hidrantes', h.id), h);
+      envios.push(b.commit());
+    }
+    if (tanqueGal) { const b = FB.writeBatch(this.fs); b.set(FB.doc(this.fs, 'config', 'general'), { tanqueGal }); envios.push(b.commit()); }
+    let espera = true;
+    const todo = Promise.all(envios).then(() => true);
+    todo.catch(() => { if (!espera) toast('La base compartida rechazó un cambio hecho sin conexión. Revise el registro e intente de nuevo.', true); });
+    const r = await Promise.race([todo, new Promise(ok => setTimeout(ok, 5000, false))]);
+    espera = false;
+    if (hidrantes) db.hidrantes = hidrantes;
+    if (tanqueGal) db.tanqueGal = tanqueGal;
+    pintar();
+    if (!r) setTimeout(() => toast('Guardado en este equipo. Se enviará a la base compartida cuando haya conexión.'), 50);
+  }
+};
+// Redibuja lo que está en pantalla sin tocar formularios ni lo que se esté escribiendo.
+function refrescarVista(encuadrar) {
+  pintar();
+  if (vista === 'list' && $('#items')) items();
+  else if (vista === 'data' && !(document.activeElement && document.activeElement.id === 'tq')) { const y = panel.scrollTop; verDatos(); panel.scrollTop = y; }
+  else if (vista === 'detail' && sel) { const y = panel.scrollTop; ver(sel, false, true); panel.scrollTop = y; }
+  if (encuadrar && vista !== 'form' && vista !== 'detail') encuadre();
+}
+function encuadre() { const l = vivos(); if (l.length) map.fitBounds(l.map(h => [h.lat, h.lng]), { padding: [50, 50], maxZoom: 16 }); }
 
 let tt;
 function toast(m, err) { const t = $('#toast'); t.textContent = m; t.className = 'show' + (err ? ' err' : ''); clearTimeout(tt); tt = setTimeout(() => t.className = '', err ? 8000 : 4000); }
@@ -225,7 +295,7 @@ async function cercano() {
   const l = filtrados()[0]; if (l) map.fitBounds([[F.cerca.lat, F.cerca.lng], [l.lat, l.lng]], { padding: [60, 60], maxZoom: 18 });
 }
 const fecha = s => s ? s.split('-').reverse().join('/') : '';
-function ver(id, centrar) {
+function ver(id, centrar, quieto) {
   const h = vivos().find(x => x.id === id); if (!h) return verLista();
   if (vista !== 'detail') pila = vista === 'map' ? 'map' : 'list';
   sel = id; mostrar('detail'); pintar();
@@ -248,7 +318,7 @@ function ver(id, centrar) {
     $('#dlgYes').onclick = async () => { $('#dlg').close(); try { await guardar({ hidrantes: db.hidrantes.map(x => x.id === id ? { ...x, borrado: true, actualizado: Date.now() } : x) }); volver(); toast('Hidrante eliminado'); } catch { errGuardar(); } };
   };
   const z = Math.max(map.getZoom(), centrar ? 17 : 0);
-  setTimeout(() => { if (sel !== id) return; map.setView([h.lat, h.lng], z, { animate: false }); if (movil()) map.panBy([0, panel.offsetHeight / 2], { animate: false }); }, 30);
+  if (!quieto) setTimeout(() => { if (sel !== id) return; map.setView([h.lat, h.lng], z, { animate: false }); if (movil()) map.panBy([0, panel.offsetHeight / 2], { animate: false }); }, 30);
 }
 $('#dlgNo').onclick = () => $('#dlg').close();
 function volver() { pila === 'map' && movil() ? irMapa() : verLista(); }
@@ -407,8 +477,9 @@ function verDatos() {
   mostrar('data'); const l = vivos(), n = k => l.filter(h => h.estado === k).length, p = k => l.filter(h => h.acceso === k).length;
   panel.innerHTML = `<div class="pad"><h1>Datos</h1><p>${l.length} hidrantes: ${n('funcional')} funcionales, ${n('nofuncional')} no funcionales y ${n('sinverificar')} sin verificar. ${p('publico')} públicos y ${p('privado')} privados.</p>
   <div class="block"><h2>Administrador</h2><p class="mut">${esAdmin ? 'Sesión abierta: puede registrar, editar, eliminar y configurar.' : 'Modo de consulta. Solo el administrador puede cambiar los registros y la configuración.'}</p>
-   ${esAdmin ? '<button class="btn wide" id="admSalir">Cerrar sesión de administrador</button><button class="btn wide" id="admCambiar">Cambiar contraseña</button>' : `<button class="btn wide" id="admEntrar">${db.admin ? 'Entrar como administrador' : 'Crear contraseña de administrador'}</button>`}</div>
-  <div class="block"><h2>Pasar datos entre celular y computador</h2><p class="mut">Envíe la copia desde un equipo y ábrala en el otro. Los registros se suman y queda la versión más reciente de cada uno.</p>
+   ${esAdmin ? '<button class="btn wide" id="admSalir">Cerrar sesión de administrador</button>' + (NUBE ? '' : '<button class="btn wide" id="admCambiar">Cambiar contraseña</button>') : `<button class="btn wide" id="admEntrar">${db.admin || NUBE ? 'Entrar como administrador' : 'Crear contraseña de administrador'}</button>`}</div>
+  ${NUBE && nube.local.length ? `<div class="block"><h2>Registros guardados solo en este equipo</h2><p class="mut">Hay ${nube.local.length} de antes de la base compartida.${esAdmin ? '' : ' El administrador puede pasarlos.'}</p>${esAdmin ? '<button class="btn primary wide" id="migrar">Pasarlos a la base compartida</button>' : ''}</div>` : ''}
+  <div class="block"><h2>${NUBE ? 'Base compartida' : 'Pasar datos entre celular y computador'}</h2><p class="mut">${NUBE ? (nube.pendientes ? `${nube.pendientes} cambios esperan conexión para enviarse.` : nube.conectada ? 'Conectada y al día.' : 'Sin conexión: se muestra la última copia recibida.') + ' También puede guardar una copia de respaldo.' : 'Envíe la copia desde un equipo y ábrala en el otro. Los registros se suman y queda la versión más reciente de cada uno.'}</p>
    <button class="btn primary wide" id="exp">${PC ? 'Guardar copia de datos' : 'Enviar copia de datos'}</button>${esAdmin ? '<button class="btn wide" id="imp">Abrir copia de datos</button>' : '<p class="mut small">Abrir una copia cambia los registros, así que solo lo hace el administrador.</p>'}</div>
   <div class="block"><h2>Informe para Excel</h2><p class="mut">Tabla con todos los hidrantes, para consultar o imprimir.</p><button class="btn wide" id="csv">${PC ? 'Guardar tabla' : 'Enviar tabla'}</button></div>
   <div class="block"><h2>Tanque de referencia</h2>${!esAdmin ? `<p>${db.tanqueGal.toLocaleString('es-CO')} galones</p>` : `<label class="f" style="margin:0">Galones que se usan para calcular el tiempo de llenado<input type="text" inputmode="numeric" id="tq" value="${db.tanqueGal}"></label><button class="btn wide" id="tqok">Guardar tanque</button>`}</div>
@@ -418,8 +489,14 @@ function verDatos() {
   $('#csv').onclick = () => bajar(`hidrantes-${dia()}.csv`, 'text/csv', Core.csv([...l].sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true })), db.tanqueGal));
   if (!esAdmin) { $('#admEntrar').onclick = async () => { if (await exigirAdmin()) { verDatos(); toast('Sesión de administrador abierta'); } }; return; }
   $('#admSalir').onclick = () => salirAdmin('Sesión de administrador cerrada');
-  $('#admCambiar').onclick = async () => { if (await pedirClave(true, 'Cambiar contraseña', 'La nueva contraseña reemplaza la actual en este equipo.')) toast('Contraseña cambiada'); };
+  if (!NUBE) $('#admCambiar').onclick = async () => { if (await pedirClave(true, 'Cambiar contraseña', 'La nueva contraseña reemplaza la actual en este equipo.')) toast('Contraseña cambiada'); };
   $('#imp').onclick = () => $('#file').click();
+  if ($('#migrar')) $('#migrar').onclick = async e => {
+    e.target.disabled = true;
+    const r = Core.fusionar(db.hidrantes, nube.local);
+    try { await guardar({ hidrantes: r.lista }); await store.save({ ...nube.guardado, pasado: true }); nube.local = []; verDatos(); toast(`${r.nuevos} registros pasados a la base compartida.`); }
+    catch { e.target.disabled = false; errGuardar(); }
+  };
   $('#tqok').onclick = async () => { const g = Core.cantidad($('#tq').value); if (!(g >= 1 && g <= 1e6)) return toast('Escriba una cantidad de galones válida, por ejemplo 1000.', true); try { await guardar({ tanqueGal: g }); toast('Tanque actualizado'); } catch { errGuardar(); } };
 }
 async function bajar(n, tipo, t) {
@@ -459,6 +536,15 @@ if (faltaInstalar) {
   document.body.classList.add('instalar');
 }
 (async () => {
+  if (NUBE) {
+    try {
+      const o = nube.guardado = await store.load();
+      if (!o.pasado) nube.local = (Array.isArray(o.hidrantes) ? o.hidrantes : []).map(Core.limpiar).filter(h => h && !h.borrado);
+    } catch { /* la base compartida no depende de la copia anterior */ }
+    movil() ? irMapa() : verLista();
+    try { nube.iniciar(); } catch { toast('No se pudo abrir la base compartida en este equipo.', true); }
+    return;
+  }
   try {
     const o = await store.load();
     db.hidrantes = (Array.isArray(o.hidrantes) ? o.hidrantes : []).map(Core.limpiar).filter(Boolean);
