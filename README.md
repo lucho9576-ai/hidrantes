@@ -4,7 +4,7 @@ Registro y consulta de hidrantes: ubicación GPS y dirección, tiempo de abastec
 
 - `docs/`: la aplicación. GitHub Pages la publica y se instala en el iPhone con Safari > Compartir > Agregar a inicio.
 - `pc/`: programa de Windows. Incluye la misma aplicación y guarda en `%AppData%\Hidrantes\datos.json`.
-- `sh construir.sh`: comprueba los cálculos y genera `salida/Hidrantes.exe`.
+- `sh construir.sh`: comprueba los cálculos y genera `salida/Hidrantes.exe` y su instalador, `salida/Instalar-Hidrantes.exe`.
 
 Al publicar una mejora, cambie `VERSION` en `docs/sw.js`.
 

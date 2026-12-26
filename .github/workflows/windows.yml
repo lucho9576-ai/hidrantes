@@ -1,0 +1,30 @@
+name: Instalador de Windows
+on:
+  push:
+    branches: [main, instalador-windows]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis && go install github.com/tc-hib/go-winres@latest && sh construir.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: salida/ }
+  probar:
+    needs: construir
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: salida }
+      - run: ./pc/instalador/prueba.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pantalla, path: pantalla.png, if-no-files-found: ignore }
