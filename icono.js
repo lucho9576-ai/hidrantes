@@ -1,0 +1,1 @@
+const {chromium}=require(process.env.PW||"playwright");(async()=>{const b=await chromium.launch();for(const s of[180,192,512]){const p=await b.newPage({viewport:{width:s,height:s}});await p.goto('file://'+__dirname+'/icono.html');await p.screenshot({path:__dirname+`/docs/icon-${s}.png`})}await b.close()})()

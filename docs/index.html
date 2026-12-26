@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://nominatim.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Hidrantes</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Hidrantes">
+<meta name="theme-color" content="#0a4f7a">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="vendor/MarkerCluster.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-view="map">
+<main id="mapwrap">
+  <div id="map" aria-label="Mapa de hidrantes"></div>
+  <div id="cross" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48"><path d="M24 2v16M24 30v16M2 24h16M30 24h16" stroke="#fff" stroke-width="6"/><path d="M24 2v16M24 30v16M2 24h16M30 24h16" stroke="#0a4f7a" stroke-width="3"/><circle cx="24" cy="24" r="2.5" fill="#0a4f7a"/></svg></div>
+  <div id="pickbar"><p>Mueva el mapa hasta que la cruz quede sobre el hidrante.</p><div class="row"><button class="btn" id="pickCancel">Cancelar</button><button class="btn primary" id="pickOk">Usar este punto</button></div></div>
+  <button id="locate" title="Mi ubicación" aria-label="Mostrar mi ubicación"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+  <div id="empty"><strong>Aún no hay hidrantes registrados</strong><span>Párese junto a un hidrante y toque «Registrar» para guardar su ubicación.</span></div>
+</main>
+<aside id="panel"></aside>
+<nav id="nav">
+  <button data-go="map"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Mapa</button>
+  <button data-go="list"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></svg>Lista</button>
+  <button data-go="new" class="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Registrar</button>
+  <button data-go="near"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>Cercano</button>
+  <button data-go="data"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Datos</button>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"><p id="dlgText"></p><div class="row"><button class="btn" id="dlgNo">Cancelar</button><button class="btn danger" id="dlgYes">Eliminar</button></div></dialog>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/leaflet.markercluster.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
