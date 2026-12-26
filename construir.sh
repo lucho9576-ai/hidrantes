@@ -1,7 +1,7 @@
 #!/bin/sh
 # Genera el programa de Windows y su instalador.
 # Requiere Go, go-winres (go install github.com/tc-hib/go-winres@latest) y makensis (paquete nsis).
-VERSION=2.0.0
+VERSION=2.1.0
 set -e
 cd "$(dirname "$0")"
 node test_core.js

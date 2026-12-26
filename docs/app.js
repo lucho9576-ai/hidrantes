@@ -154,8 +154,10 @@ function refrescarVista(encuadrar) {
   pintar();
   if (vista === 'list' && $('#items')) items();
   else if (vista === 'data' && !(document.activeElement && document.activeElement.id === 'tq')) { const y = panel.scrollTop; verDatos(); panel.scrollTop = y; }
+  else if (vista === 'emer') resultadosE();
   else if (vista === 'detail' && sel) { const y = panel.scrollTop; ver(sel, false, true); panel.scrollTop = y; }
-  if (encuadrar && vista !== 'form' && vista !== 'detail') encuadre();
+  if (encuadrar && vista === 'emer') encuadrarE();
+  else if (encuadrar && vista !== 'form' && vista !== 'detail') encuadre();
 }
 function encuadre() { const l = vivos(); if (l.length) map.fitBounds(l.map(h => [h.lat, h.lng]), { padding: [50, 50], maxZoom: 16 }); }
 
@@ -252,7 +254,7 @@ function filtrados() {
 function mostrar(v) {
   if (v !== 'form') pararGPS();
   vista = v; document.body.dataset.view = v; document.body.classList.remove('picking');
-  for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.go === ({ form: 'new', detail: pila === 'map' ? 'map' : 'list' }[v] || (v === 'list' && F.cerca ? 'near' : v)));
+  for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.go === ({ form: 'new', detail: pila }[v] || v));
   panel.scrollTop = 0;
   setTimeout(() => map.invalidateSize(), 0);
 }
@@ -269,8 +271,8 @@ function verLista() {
 }
 function items() {
   const l = filtrados(), tot = vivos().length, c = $('#items');
-  $('#cercaNota').innerHTML = F.cerca ? `<div class="note">${esc(F.cerca.texto)} Distancias en línea recta. No incluye los no funcionales. <button class="back" id="xcerca">Ver todos</button></div>` : '';
-  if (F.cerca) $('#xcerca').onclick = () => { F.cerca = null; verLista(); };
+  $('#cercaNota').innerHTML = F.cerca ? `<div class="note">${esc(F.cerca.texto)} Distancias en línea recta. No incluye los no funcionales. <button class="back" id="xcerca">Ver todos</button></div>` : '<button class="btn wide" id="cercaDeMi" style="margin-top:8px">Más cercanos a mí</button>';
+  if (F.cerca) $('#xcerca').onclick = () => { F.cerca = null; verLista(); }; else $('#cercaDeMi').onclick = cercano;
   c.innerHTML = l.slice(0, 300).map(h => `<button class="item" data-id="${esc(h.id)}"><span class="ic">${svg(h)}</span><span class="b"><b>${esc(nombre(h))}</b><span>${esc(h.direccion || Core.fmtCoord(h.lat, h.lng))}</span><span class="mut small">${ESTADO[h.estado]} · ${ACCESO[h.acceso]}${h.lpm ? ' · ' + fmtMin(minutos(db.tanqueGal, h.lpm)) + ' de llenado' : ''}</span></span>${F.cerca ? `<span class="d">${fmtDist(distancia(F.cerca, h))}</span>` : ''}</button>`).join('')
     + (l.length > 300 ? `<p class="pad mut">Se muestran 300 de ${l.length}. Use la búsqueda para acotar.</p>` : '')
     + (l.length ? '' : `<p class="pad mut">${tot ? 'Ningún hidrante coincide con la búsqueda.' : 'Aún no hay hidrantes. Toque «Registrar» para guardar el primero.'}</p>`)
@@ -297,7 +299,7 @@ async function cercano() {
 const fecha = s => s ? s.split('-').reverse().join('/') : '';
 function ver(id, centrar, quieto) {
   const h = vivos().find(x => x.id === id); if (!h) return verLista();
-  if (vista !== 'detail') pila = vista === 'map' ? 'map' : 'list';
+  if (vista !== 'detail') pila = vista === 'map' || vista === 'emer' ? vista : 'list';
   sel = id; mostrar('detail'); pintar();
   const t = minutos(db.tanqueGal, h.lpm), dur = minutos(h.reservaGal, h.lpm);
   panel.innerHTML = `<div class="pad"><button class="back" id="volver">‹ Volver</button><h1>${esc(nombre(h))}</h1>
@@ -321,7 +323,7 @@ function ver(id, centrar, quieto) {
   if (!quieto) setTimeout(() => { if (sel !== id) return; map.setView([h.lat, h.lng], z, { animate: false }); if (movil()) map.panBy([0, panel.offsetHeight / 2], { animate: false }); }, 30);
 }
 $('#dlgNo').onclick = () => $('#dlg').close();
-function volver() { pila === 'map' && movil() ? irMapa() : verLista(); }
+function volver() { if (pila === 'emer') return verEmergencia(); pila === 'map' && movil() ? irMapa() : verLista(); }
 
 /* ---------- Registro y edición ---------- */
 let sucio = false;
@@ -406,6 +408,7 @@ function formulario(h) {
   };
   $('#ajustar').onclick = () => {
     pararGPS();
+    $('#pickbar p').textContent = 'Mueva el mapa hasta que la cruz quede sobre el hidrante.';
     const c = Core.leerCoord(v('coord')); document.body.classList.add('picking'); map.invalidateSize();
     if (c) map.setView([c.lat, c.lng], 19, { animate: false });
     $('#pickCancel').onclick = finPick;
@@ -520,7 +523,7 @@ $('#file').onchange = async e => {
 };
 
 /* ---------- Navegación ---------- */
-const IR = { map: () => { F.cerca = null; irMapa(); }, list: () => { F.cerca = null; verLista(); }, new: async () => { if (!await exigirAdmin()) return; if (vista !== 'form') pila = vista === 'map' ? 'map' : 'list'; formulario(); }, near: cercano, calc: () => verCalculo(), data: verDatos };
+const IR = { map: () => { F.cerca = null; irMapa(); }, list: () => { F.cerca = null; verLista(); }, new: async () => { if (!await exigirAdmin()) return; if (vista !== 'form') pila = vista === 'map' ? 'map' : 'list'; formulario(); }, emer: () => verEmergencia(), calc: () => verCalculo(), data: verDatos };
 $('#nav').onclick = e => { const b = e.target.closest('button'); if (b && listo) salirForm(IR[b.dataset.go]); };
 function atras() { volver(); }
 if (PC) { const ping = () => fetch('/api/ping').catch(() => {}); setInterval(ping, 20000); ping(); }
