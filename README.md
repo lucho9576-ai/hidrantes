@@ -8,6 +8,8 @@ Registro y consulta de hidrantes: ubicación GPS y dirección, tiempo de abastec
 
 Al publicar una mejora, cambie `VERSION` en `docs/sw.js`.
 
+Sin la contraseña de administrador el programa queda en modo de consulta. La contraseña es propia de cada equipo y protege el uso del programa, no el archivo de datos.
+
 Los hidrantes registrados quedan en cada equipo; no se suben a este repositorio. Para pasarlos de un equipo a otro use la pestaña Datos.
 
 `ejemplo-prueba.json` contiene registros ficticios para las pruebas automáticas.

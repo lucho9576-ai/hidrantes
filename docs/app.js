@@ -32,17 +32,62 @@ const store = PC ? {
   load: async () => (await idb('readonly', k => k.get('datos'))) || {},
   save: o => idb('readwrite', k => k.put(o, 'datos'))
 };
-let db = { hidrantes: [], tanqueGal: 1000 }, listo = false;
+let db = { hidrantes: [], tanqueGal: 1000, admin: null }, listo = false, esAdmin = false;
 const vivos = () => db.hidrantes.filter(h => !h.borrado);
 let cola = Promise.resolve();
 // Solo se acepta el cambio en pantalla si quedó escrito en disco.
 const guardar = sig => cola = cola.catch(() => {}).then(async () => {
   if (!listo) throw new Error('sin datos');
+  if (!esAdmin) throw new Error('solo administrador');
   const n = { version: 1, ...db, ...sig };
   await store.save(n); db = n; pintar();
   if (!PC && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 });
 const errGuardar = () => toast(!PC ? 'No se pudo guardar. Revise el espacio libre del celular e intente de nuevo.' : 'No se pudo guardar. Cierre esta ventana, abra de nuevo el programa e intente otra vez.', true);
+
+/* ---------- Administrador: sin su contraseña el programa queda en modo de consulta ---------- */
+let admFin = null, fallos = 0, usado = Date.now();
+function pedirClave(crear, titulo, texto) {
+  $('#admTitulo').textContent = titulo; $('#admTexto').textContent = texto; $('#admErr').textContent = '';
+  $('#clave').value = $('#clave2').value = ''; $('#clave').autocomplete = crear ? 'new-password' : 'current-password';
+  $('#clave2Caja').style.display = crear ? '' : 'none'; $('#admSi').textContent = crear ? 'Guardar contraseña' : 'Entrar';
+  $('#adm').showModal(); $('#clave').focus();
+  return new Promise(ok => { admFin = ok; $('#admForm').onsubmit = e => { e.preventDefault(); validarClave(crear); }; });
+}
+async function validarClave(crear) {
+  const c = $('#clave').value, b = $('#admSi'), mal = t => { $('#admErr').textContent = t; };
+  if (b.disabled) return;
+  if (crear && c.length < 6) return mal('Use al menos 6 caracteres.');
+  if (crear && c !== $('#clave2').value) return mal('Las dos contraseñas no coinciden.');
+  b.disabled = true; mal('');
+  try {
+    if (crear) {
+      const previo = esAdmin, admin = await Core.crearClave(c);
+      esAdmin = true;
+      try { await guardar({ admin }); } catch { esAdmin = previo; return mal('No se pudo guardar la contraseña. Intente de nuevo.'); }
+    } else if (!await Core.probarClave(c, db.admin)) {
+      await new Promise(r => setTimeout(r, Math.min(30000, 500 * 2 ** fallos++)));
+      $('#clave').value = ''; return mal('Contraseña incorrecta.');
+    }
+    fallos = 0; esAdmin = true; usado = Date.now(); cerrarAdm(true);
+  } finally { b.disabled = false; }
+}
+function cerrarAdm(v) { const f = admFin; admFin = null; $('#clave').value = $('#clave2').value = ''; if ($('#adm').open) $('#adm').close(); if (f) f(v); }
+$('#admNo').onclick = () => cerrarAdm(false);
+$('#adm').onclose = () => cerrarAdm(false);
+// Devuelve true si quien usa el programa es el administrador; si no lo es, pide la contraseña.
+async function exigirAdmin() {
+  if (!listo) return false;
+  if (esAdmin) return true;
+  if ($('#adm').open) return false;
+  return db.admin ? pedirClave(false, 'Solo el administrador', 'Escriba la contraseña para hacer cambios.')
+    : pedirClave(true, 'Cree la contraseña de administrador', 'Con ella se registran, editan y eliminan hidrantes y se cambia la configuración en este equipo. Anótela: no se puede recuperar.');
+}
+function salirAdmin(m) { esAdmin = false; if (vista === 'data') verDatos(); else if (vista === 'detail') ver(sel); toast(m); }
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (Date.now() - usado > 18e5) revisarSesion(); usado = Date.now(); }, true);
+// Tras 30 minutos sin uso se cierra la sesión, salvo que haya un formulario abierto.
+function revisarSesion() { if (esAdmin && vista !== 'form' && !$('#dlg').open && Date.now() - usado > 18e5) salirAdmin('Sesión de administrador cerrada por inactividad'); }
+setInterval(revisarSesion, 30000);
 
 let tt;
 function toast(m, err) { const t = $('#toast'); t.textContent = m; t.className = 'show' + (err ? ' err' : ''); clearTimeout(tt); tt = setTimeout(() => t.className = '', err ? 8000 : 4000); }
@@ -188,16 +233,16 @@ function ver(id, centrar) {
   panel.innerHTML = `<div class="pad"><button class="back" id="volver">‹ Volver</button><h1>${esc(nombre(h))}</h1>
    <p style="margin:4px 0">${esc(h.direccion || 'Dirección sin registrar')}${h.ciudad ? ', ' + esc(h.ciudad) : ''}${h.direccion && !h.direccionVerificada ? '<br><span class="mut small">Dirección aproximada, sin confirmar en el sitio</span>' : ''}</p>
    <div class="chips"><span class="chip ${{ funcional: 'ok', nofuncional: 'bad' }[h.estado] || ''}">${ESTADO[h.estado]}</span><span class="chip">${ACCESO[h.acceso]}</span></div>
-   <div class="row"><a class="btn primary" id="llegar" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${h.lat},${h.lng}">Cómo llegar</a><button class="btn" id="editar">Editar</button></div>
+   <div class="row"><a class="btn primary" id="llegar" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${h.lat},${h.lng}">Cómo llegar</a>${esAdmin ? '<button class="btn" id="editar">Editar</button>' : ''}</div>
    <div class="time">${t ? `<div class="big">${fmtMin(t)}</div><div>para llenar un tanque de ${db.tanqueGal.toLocaleString('es-CO')} galones</div><div class="mut small">Caudal ${h.metodo === 'medido' ? 'medido' : 'calculado'}: ${(h.lpm / 60).toFixed(1).replace('.', ',')} L/s (${Math.round(h.lpm / Core.LPM_POR_GPM)} gpm)</div>${dur ? `<div style="margin-top:8px"><b>${fmtMin(dur)}</b> de suministro con su reserva de ${Math.round(h.reservaGal).toLocaleString('es-CO')} galones</div>` : ''}${h.estado === 'nofuncional' ? '<div class="note warn">Registrado como no funcional: este tiempo no aplica hoy.</div>' : ''}` : '<b>Tiempo de abastecimiento sin dato</b><div class="mut small">Edite el hidrante y agregue el caudal o la presión.</div>'}</div>
    <dl><div><dt>Coordenadas</dt><dd>${Core.fmtCoord(h.lat, h.lng)}<br>${esc(Core.fmtGMS(h.lat, h.lng))}${h.precision ? `<br><span class="mut small">Precisión del GPS al registrar: ${Math.round(h.precision)} m</span>` : ''}</dd></div>
    ${h.referencia ? `<div><dt>Punto de referencia</dt><dd>${esc(h.referencia)}</dd></div>` : ''}
    <div><dt>Última inspección</dt><dd>${fecha(h.inspeccion) || 'Sin registrar'}</dd></div>
    ${h.notas ? `<div><dt>Observaciones</dt><dd>${esc(h.notas)}</dd></div>` : ''}</dl>
-   <button class="btn danger wide" id="borrar">Eliminar hidrante</button></div>`;
+   ${esAdmin ? '<button class="btn danger wide" id="borrar">Eliminar hidrante</button>' : ''}</div>`;
   $('#volver').onclick = atras;
-  $('#editar').onclick = () => formulario(h);
-  $('#borrar').onclick = () => {
+  if (esAdmin) $('#editar').onclick = async () => { if (await exigirAdmin()) formulario(h); };
+  if (esAdmin) $('#borrar').onclick = () => {
     $('#dlgText').textContent = `¿Eliminar ${nombre(h)}? No se puede deshacer.`; $('#dlg').showModal();
     $('#dlgYes').onclick = async () => { $('#dlg').close(); try { await guardar({ hidrantes: db.hidrantes.map(x => x.id === id ? { ...x, borrado: true, actualizado: Date.now() } : x) }); volver(); toast('Hidrante eliminado'); } catch { errGuardar(); } };
   };
@@ -325,14 +370,19 @@ function salirForm(sig) {
 function verDatos() {
   mostrar('data'); const l = vivos(), n = k => l.filter(h => h.estado === k).length, p = k => l.filter(h => h.acceso === k).length;
   panel.innerHTML = `<div class="pad"><h1>Datos</h1><p>${l.length} hidrantes: ${n('funcional')} funcionales, ${n('nofuncional')} no funcionales y ${n('sinverificar')} sin verificar. ${p('publico')} públicos y ${p('privado')} privados.</p>
+  <div class="block"><h2>Administrador</h2><p class="mut">${esAdmin ? 'Sesión abierta: puede registrar, editar, eliminar y configurar.' : 'Modo de consulta. Solo el administrador puede cambiar los registros y la configuración.'}</p>
+   ${esAdmin ? '<button class="btn wide" id="admSalir">Cerrar sesión de administrador</button><button class="btn wide" id="admCambiar">Cambiar contraseña</button>' : `<button class="btn wide" id="admEntrar">${db.admin ? 'Entrar como administrador' : 'Crear contraseña de administrador'}</button>`}</div>
   <div class="block"><h2>Pasar datos entre celular y computador</h2><p class="mut">Envíe la copia desde un equipo y ábrala en el otro. Los registros se suman y queda la versión más reciente de cada uno.</p>
-   <button class="btn primary wide" id="exp">${PC ? 'Guardar copia de datos' : 'Enviar copia de datos'}</button><button class="btn wide" id="imp">Abrir copia de datos</button></div>
+   <button class="btn primary wide" id="exp">${PC ? 'Guardar copia de datos' : 'Enviar copia de datos'}</button>${esAdmin ? '<button class="btn wide" id="imp">Abrir copia de datos</button>' : '<p class="mut small">Abrir una copia cambia los registros, así que solo lo hace el administrador.</p>'}</div>
   <div class="block"><h2>Informe para Excel</h2><p class="mut">Tabla con todos los hidrantes, para consultar o imprimir.</p><button class="btn wide" id="csv">${PC ? 'Guardar tabla' : 'Enviar tabla'}</button></div>
-  <div class="block"><h2>Tanque de referencia</h2><label class="f" style="margin:0">Galones que se usan para calcular el tiempo de llenado<input type="text" inputmode="numeric" id="tq" value="${db.tanqueGal}"></label><button class="btn wide" id="tqok">Guardar tanque</button></div>
+  <div class="block"><h2>Tanque de referencia</h2>${!esAdmin ? `<p>${db.tanqueGal.toLocaleString('es-CO')} galones</p>` : `<label class="f" style="margin:0">Galones que se usan para calcular el tiempo de llenado<input type="text" inputmode="numeric" id="tq" value="${db.tanqueGal}"></label><button class="btn wide" id="tqok">Guardar tanque</button>`}</div>
   <div class="block small mut">Mapa y direcciones: © colaboradores de OpenStreetMap. Necesitan internet. El GPS y el registro funcionan sin conexión.</div></div>`;
   const dia = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   $('#exp').onclick = () => bajar(`hidrantes-${dia()}.json`, 'application/json', JSON.stringify({ tipo: 'hidrantes', version: 1, hidrantes: db.hidrantes }));
   $('#csv').onclick = () => bajar(`hidrantes-${dia()}.csv`, 'text/csv', Core.csv([...l].sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true })), db.tanqueGal));
+  if (!esAdmin) { $('#admEntrar').onclick = async () => { if (await exigirAdmin()) { verDatos(); toast('Sesión de administrador abierta'); } }; return; }
+  $('#admSalir').onclick = () => salirAdmin('Sesión de administrador cerrada');
+  $('#admCambiar').onclick = async () => { if (await pedirClave(true, 'Cambiar contraseña', 'La nueva contraseña reemplaza la actual en este equipo.')) toast('Contraseña cambiada'); };
   $('#imp').onclick = () => $('#file').click();
   $('#tqok').onclick = async () => { const g = Core.num($('#tq').value); if (!(g >= 1 && g <= 1e6)) return toast('Escriba los galones sin puntos de miles, por ejemplo 1000.', true); try { await guardar({ tanqueGal: g }); toast('Tanque actualizado'); } catch { errGuardar(); } };
 }
@@ -357,11 +407,15 @@ $('#file').onchange = async e => {
 };
 
 /* ---------- Navegación ---------- */
-const IR = { map: () => { F.cerca = null; irMapa(); }, list: () => { F.cerca = null; verLista(); }, new: () => { if (vista !== 'form') pila = vista === 'map' ? 'map' : 'list'; formulario(); }, near: cercano, data: verDatos };
+const IR = { map: () => { F.cerca = null; irMapa(); }, list: () => { F.cerca = null; verLista(); }, new: async () => { if (!await exigirAdmin()) return; if (vista !== 'form') pila = vista === 'map' ? 'map' : 'list'; formulario(); }, near: cercano, data: verDatos };
 $('#nav').onclick = e => { const b = e.target.closest('button'); if (b && listo) salirForm(IR[b.dataset.go]); };
 function atras() { volver(); }
 if (PC) { const ping = () => fetch('/api/ping').catch(() => {}); setInterval(ping, 20000); ping(); }
-else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+else if ('serviceWorker' in navigator) {
+  const antes = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (antes && vista !== 'form' && !$('dialog[open]')) location.reload(); });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 // En iPhone, Safari y la aplicación instalada guardan datos por separado: primero se instala.
 const faltaInstalar = !PC && iOS && !instalada;
 if (faltaInstalar) {
@@ -373,6 +427,7 @@ if (faltaInstalar) {
     const o = await store.load();
     db.hidrantes = (Array.isArray(o.hidrantes) ? o.hidrantes : []).map(Core.limpiar).filter(Boolean);
     if (o.tanqueGal > 0) db.tanqueGal = +o.tanqueGal;
+    db.admin = Core.leerAdmin(o.admin);
     listo = true;
   } catch { panel.innerHTML = '<div class="pad"><div class="note err">No se pudieron leer los datos guardados. Cierre y abra de nuevo el programa. No se ha borrado nada.</div></div>'; document.body.dataset.view = 'data'; return; }
   movil() ? irMapa() : verLista();

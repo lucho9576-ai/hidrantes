@@ -6,7 +6,8 @@ async function ctx(b,o,url){const c=await b.newContext({locale:'es-CO',timezoneI
  await c.route('https://nominatim.openstreetmap.org/**',r=>r.fulfill({json:r.request().url().includes('/search')?[{lat:'2.45',lon:'-76.6',display_name:'Lugar'}]:{address:{road:'Calle 4',suburb:'Centro',city:'Perímetro Urbano Popayán'}}}));
  const p=await c.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));p.on('console',m=>m.type()==='error'&&p.errs.push(m.text()));await p.goto(url);await p.waitForTimeout(500);return{c,p}}
 const go=(p,n)=>p.click(`#nav [data-go=${n}]`);
-async function registrar(p,o){await go(p,'new');await p.click('#gps');await p.waitForFunction(()=>document.querySelector('[name=direccion]').value,{timeout:8000});
+const CL='clave-de-prueba';async function crear(p){await p.fill('#clave',CL);await p.fill('#clave2',CL);await p.click('#admSi');await p.waitForSelector('#adm',{state:'hidden'})}
+async function registrar(p,o){await go(p,'new');if(await p.isVisible('#adm'))await crear(p);await p.click('#gps');await p.waitForFunction(()=>document.querySelector('[name=direccion]').value,{timeout:8000});
  await p.check(`[name=estado][value=${o.estado}]`,{force:true});await p.check(`[name=acceso][value=${o.acceso}]`,{force:true});
  if(o.presion){await p.check('[name=metodo][value=calculado]',{force:true});await p.fill('[name=presion]',o.presion)}
  if(o.caudal){await p.check('[name=metodo][value=medido]',{force:true});await p.fill('[name=caudal]',o.caudal);if(o.reserva)await p.fill('[name=reserva]',o.reserva)}}
@@ -21,17 +22,24 @@ async function registrar(p,o){await go(p,'new');await p.click('#gps');await p.wa
  await registrarPick(p);
  await go(p,'near');await p.waitForSelector('.item .d',{timeout:20000});await p.screenshot({path:out+'/i5-cercano.png'});a.equal(await p.locator('.item').count(),1,'no funcional excluido');
  await p.reload();await p.waitForTimeout(500);await go(p,'list');a.equal(await p.locator('.item').count(),2,'persistencia IndexedDB');
- await go(p,'data');await p.evaluate(()=>{delete Navigator.prototype.canShare});const[d]=await Promise.all([p.waitForEvent('download'),p.click('#exp')]);await d.saveAs('/tmp/copia-nueva.json');a.equal(JSON.parse(fs.readFileSync('/tmp/copia-nueva.json')).hidrantes.length,2);
+ // modo de consulta tras reabrir
+ await p.click('.item');await p.waitForSelector('#llegar');a.equal(await p.locator('#editar,#borrar').count(),0,'consulta sin editar');
+ a.equal(await p.evaluate(()=>guardar({tanqueGal:5}).then(()=>'guardó',e=>e.message)),'solo administrador');
+ await go(p,'data');a.equal(await p.locator('#imp,#tqok').count(),0,'consulta sin configurar');await p.screenshot({path:out+'/i7-consulta.png'});
+ await go(p,'new');await p.fill('#clave','equivocada');await p.click('#admSi');await p.waitForFunction(()=>document.querySelector('#admErr').textContent.includes('incorrecta'));await p.screenshot({path:out+'/i8-clave.png'});a.equal(await p.isVisible('form.pad'),false);
+ await p.fill('#clave',CL);await p.click('#admSi');await p.waitForSelector('form.pad');await p.click('#cancelar');
+ await go(p,'data');await p.click('#admSalir');a.equal(await p.locator('#imp').count(),0);await p.click('#admEntrar');await p.click('#admNo');a.equal(await p.evaluate(()=>esAdmin),false,'cancelar no da permiso');
+ await go(p,'data');await p.evaluate(()=>{delete Navigator.prototype.canShare});const[d]=await Promise.all([p.waitForEvent('download'),p.click('#exp')]);await d.saveAs('/tmp/copia-nueva.json');a(!/huella|admin/.test(fs.readFileSync('/tmp/copia-nueva.json','utf8')),'la copia no lleva la clave');a.equal(JSON.parse(fs.readFileSync('/tmp/copia-nueva.json')).hidrantes.length,2);
  a.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
  await p.evaluate(()=>navigator.serviceWorker.ready);await p.reload();await p.waitForTimeout(500);await c.setOffline(true);await p.reload();await p.waitForTimeout(500);await go(p,'list');a.equal(await p.locator('.item').count(),2,'sin conexión');
  console.log('iphone ok',p.errs);await c.close()}
  if(cual!=='iphone'){
  ({c,p}=await ctx(b,{viewport:{width:1280,height:800}},'http://127.0.0.1:47321/'));
- await go(p,'data');await p.setInputFiles('#file',__dirname+'/ejemplo-prueba.json');await p.waitForSelector('#toast.show');a.match(await p.textContent('#toast'),/2 nuevos/);
+ await go(p,'data');await p.click('#admEntrar');await crear(p);await p.setInputFiles('#file',__dirname+'/ejemplo-prueba.json');await p.waitForSelector('#toast.show');a.match(await p.textContent('#toast'),/2 nuevos/);
  await registrar(p,{estado:'funcional',acceso:'privado',caudal:'10',reserva:'5000'});a.match(await p.textContent('#cercaAviso'),/Ya hay un hidrante/);
  await p.fill('[name=codigo]','H-001');await p.click('#guardarBtn');a.match(await p.textContent('#err'),/ya existe/);await p.fill('[name=codigo]','H-003');await p.fill('[name=coord]','2,4400; -76,6100');
  await p.fill('[name=notas]','<img src=x onerror=alert(1)>');await p.click('#guardarBtn');await p.waitForSelector('#llegar');await p.waitForTimeout(400);await p.screenshot({path:out+'/p1-detalle.png'});a.match(await p.textContent('.time'),/6 min 19 s.*31 min 33 s/s);
- await go(p,'list');await p.waitForTimeout(400);await p.screenshot({path:out+'/p2-lista.png'});await p.reload();await p.waitForTimeout(500);a.equal(await p.locator('.item').count(),3,'persistencia archivo');
+ await go(p,'list');await p.waitForTimeout(400);await p.screenshot({path:out+'/p2-lista.png'});await p.reload();await p.waitForTimeout(500);a.equal(await p.locator('.item').count(),3,'persistencia archivo');await go(p,'data');await p.click('#admEntrar');await p.fill('#clave',CL);await p.click('#admSi');await p.waitForSelector('#imp');await go(p,'list');
  await p.fill('#q','zzz');a.equal(await p.locator('.item').count(),0);await p.fill('#q','');
  await go(p,'data');const[x]=await Promise.all([p.waitForEvent('download'),p.click('#csv')]);await x.saveAs('/tmp/t.csv');console.log(fs.readFileSync('/tmp/t.csv','utf8'));
  await go(p,'list');await p.click('.item');await p.click('#borrar');await p.click('#dlgYes');await p.waitForTimeout(400);a.equal(await p.locator('.item').count(),2,'eliminar');

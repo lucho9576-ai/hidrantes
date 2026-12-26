@@ -97,6 +97,15 @@ const Core = (() => {
     const filas = lista.map(h => [h.codigo, h.direccion, h.direccionVerificada ? 'Sí' : 'No', h.ciudad, h.referencia, +h.lat.toFixed(6), +h.lng.toFixed(6), r1(h.precision), ESTADO[h.estado], ACCESO[h.acceso], r1(h.lpm && h.lpm / 60), { medido: 'Medido', calculado: 'Calculado', sindato: 'Sin dato' }[h.metodo], r1(minutos(gal, h.lpm)), r1(h.reservaGal), r1(minutos(h.reservaGal, h.lpm)), h.inspeccion, h.notas]);
     return '\ufeff' + [cab, ...filas].map(f => f.map(c).join(';')).join('\r\n');
   };
-  return { LPM_POR_GPM, UNIDADES, num, caudalPitot, minutos, fmtMin, distancia, fmtDist, fmtCoord, fmtGMS, leerCoord, limpiar, fusionar, csv, ESTADO, ACCESO };
+  // Contraseña de administrador: se guarda solo una huella PBKDF2 con sal, nunca la contraseña.
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const derivar = async (clave, sal, iter) => {
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+    return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(sal), iterations: iter }, k, 256));
+  };
+  const crearClave = async clave => { const sal = hex(crypto.getRandomValues(new Uint8Array(16))), iter = 300000; return { sal, iter, huella: await derivar(clave, sal, iter) }; };
+  const probarClave = async (clave, a) => await derivar(clave, a.sal, a.iter) === a.huella;
+  const leerAdmin = a => a && typeof a.sal === 'string' && a.iter >= 1000 && a.iter <= 1e7 && /^[0-9a-f]{64}$/.test(a.huella) ? { sal: a.sal, iter: a.iter, huella: a.huella } : null;
+  return { crearClave, probarClave, leerAdmin, LPM_POR_GPM, UNIDADES, num, caudalPitot, minutos, fmtMin, distancia, fmtDist, fmtCoord, fmtGMS, leerCoord, limpiar, fusionar, csv, ESTADO, ACCESO };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

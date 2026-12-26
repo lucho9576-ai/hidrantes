@@ -39,7 +39,7 @@ h2{font-size:17px;margin:0 0 10px}
 .btn.danger{color:var(--bad);border-color:#dba9a4}
 .btn:disabled{opacity:.6;cursor:default}
 .wide{width:100%}
-input[type=text],input[type=search],input[type=date],select,textarea{width:100%;min-height:48px;padding:10px 12px;border:1px solid #8b9ca8;border-radius:8px;background:#fff}
+input[type=text],input[type=password],input[type=search],input[type=date],select,textarea{width:100%;min-height:48px;padding:10px 12px;border:1px solid #8b9ca8;border-radius:8px;background:#fff}
 textarea{min-height:84px;resize:vertical}
 label.f{display:block;font-weight:600;font-size:15px;margin-top:14px}
 label.f>*{display:block;font-weight:400;font-size:16px;margin-top:5px}
